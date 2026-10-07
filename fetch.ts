@@ -1,11 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-const FAST = { model: "claude-haiku-4-5", maxTokens: 1024 };
-const DEEP = { model: "claude-sonnet-5-5", maxTokens: 2048 };
+const MODEL = "claude-haiku-5-5";
+const MAX_TOKENS = 2048;
 const MAX_SEARCHES = 5;
 
 const CLAUDE_CODE_IDENTITY =
   "You are Claude Code, Anthropic's official CLI for Claude.";
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 const SYSTEM_PROMPT =
   "You are a web search tool used by an AI coding agent. The agent reads your answer, " +
@@ -83,15 +85,14 @@ function formatMoreResults(
 export async function webSearch(
   query: string,
   apiKey: string,
-  deep = false,
 ): Promise<string> {
-  const { model, maxTokens } = deep ? DEEP : FAST;
   const response = await createClient(apiKey).messages.create({
-    model,
-    max_tokens: maxTokens,
+    model: MODEL,
+    max_tokens: MAX_TOKENS,
+    thinking: { type: "disabled" },
     system: [
       { type: "text", text: CLAUDE_CODE_IDENTITY },
-      { type: "text", text: SYSTEM_PROMPT },
+      { type: "text", text: `Today's date is ${today()}. ${SYSTEM_PROMPT}` },
     ],
     tools: [
       {
