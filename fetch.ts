@@ -1,7 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-const MODEL = "claude-haiku-5-5";
-const MAX_TOKENS = 2048;
+const FAST = {
+  model: "claude-haiku-5-5",
+  max_tokens: 2048,
+  thinking: { type: "disabled" as const },
+};
+const DEEP = { model: "claude-sonnet-5-6", max_tokens: 8192 };
 const MAX_SEARCHES = 5;
 
 const CLAUDE_CODE_IDENTITY =
@@ -85,11 +89,10 @@ function formatMoreResults(
 export async function webSearch(
   query: string,
   apiKey: string,
+  deep = false,
 ): Promise<string> {
   const response = await createClient(apiKey).messages.create({
-    model: MODEL,
-    max_tokens: MAX_TOKENS,
-    thinking: { type: "disabled" },
+    ...(deep ? DEEP : FAST),
     system: [
       { type: "text", text: CLAUDE_CODE_IDENTITY },
       { type: "text", text: `Today's date is ${today()}. ${SYSTEM_PROMPT}` },
