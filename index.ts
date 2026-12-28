@@ -42,7 +42,7 @@ export default function (pi: ExtensionAPI) {
       });
 
       try {
-        const result = await webSearch(params.query, apiKey, params.deep);
+        const result = await webSearch(params.query, apiKey, params.deep, signal);
         return {
           content: [{ type: "text", text: result }],
           details: { query: params.query, deep: params.deep ?? false },

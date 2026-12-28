@@ -1,6 +1,6 @@
 {
   "name": "@burneikis/pi-web-search",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A claude native web search plugin for Pi.",
   "license": "MIT",
   "author": "burneikis",
@@ -11,6 +11,9 @@
   "keywords": [
     "pi-package"
   ],
+  "scripts": {
+    "test": "node --test"
+  },
   "files": [
     "index.ts",
     "fetch.ts",
