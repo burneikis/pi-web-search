@@ -16,8 +16,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const SYSTEM_PROMPT =
   "You are a web search tool used by an AI coding agent. The agent reads your answer, " +
-  "then fetches the best URLs with curl to read them in full. Your main job is to find " +
-  "and rank the right URLs, not to write a long summary.";
+  "then reads the best URLs in full with web_fetch, which doesn't run JavaScript. " +
+  "Your main job is to find and rank the right URLs, not to write a long summary.";
 
 function buildUserPrompt(query: string): string {
   return `Search the web for: ${query}

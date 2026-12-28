@@ -212,14 +212,18 @@ test("the tool passes its signal to the request", async () => {
       if (specifier === "@sinclair/typebox") {
         return { url: typebox, format: "module", shortCircuit: true };
       }
-      return next(specifier === "./fetch.js" ? "./fetch.ts" : specifier, context);
+      return next(specifier.replace(/^(\.\/(?:web-)?fetch)\.js$/, "$1.ts"), context);
     },
   });
   const { default: register } = await import("../index.ts");
   hooks.deregister();
 
   let tool: any;
-  register({ registerTool: (definition: any) => (tool = definition) } as any);
+  register({
+    registerTool: (definition: any) => {
+      if (definition.name === "web_search") tool = definition;
+    },
+  } as any);
   const api = hangingApi(1);
   const controller = new AbortController();
   const ctx = { modelRegistry: { getApiKeyForProvider: async () => "key" } };
