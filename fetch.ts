@@ -7,6 +7,7 @@ const FAST = {
 };
 const DEEP = { model: "claude-sonnet-5-6", max_tokens: 8192 };
 const MAX_SEARCHES = 5;
+const MAX_CONTINUATIONS = 3;
 
 const CLAUDE_CODE_IDENTITY =
   "You are Claude Code, Anthropic's official CLI for Claude.";
@@ -52,8 +53,15 @@ function createClient(apiKey: string): Anthropic {
   });
 }
 
+// Text before the last search is preamble ("I'll search for..."), not the answer.
 function extractAnswer(content: Anthropic.ContentBlock[]): string {
+  const lastSearch = content.findLastIndex(
+    (block) =>
+      block.type === "server_tool_use" ||
+      block.type === "web_search_tool_result",
+  );
   return content
+    .slice(lastSearch + 1)
     .filter((block): block is Anthropic.TextBlock => block.type === "text")
     .map((block) => block.text)
     .join("")
@@ -68,6 +76,38 @@ function extractSearchResults(
       ? block.content
       : [],
   );
+}
+
+function extractSearchErrors(content: Anthropic.ContentBlock[]): string[] {
+  const codes = content.flatMap((block) =>
+    block.type === "web_search_tool_result" && !Array.isArray(block.content)
+      ? [block.content.error_code]
+      : [],
+  );
+  return [...new Set(codes)];
+}
+
+function hasSuccessfulSearch(content: Anthropic.ContentBlock[]): boolean {
+  return content.some(
+    (block) =>
+      block.type === "web_search_tool_result" && Array.isArray(block.content),
+  );
+}
+
+function formatNotes(
+  errors: string[],
+  stopReason: Anthropic.StopReason | null,
+): string {
+  const notes: string[] = [];
+  if (errors.length) {
+    notes.push(`Note: some searches failed (${errors.join(", ")}).`);
+  }
+  if (stopReason === "max_tokens") {
+    notes.push("Note: the answer was cut off at the output token limit.");
+  } else if (stopReason === "pause_turn") {
+    notes.push("Note: the search was stopped before it finished.");
+  }
+  return notes.join("\n");
 }
 
 function formatMoreResults(
@@ -90,24 +130,52 @@ export async function webSearch(
   query: string,
   apiKey: string,
   deep = false,
+  signal?: AbortSignal,
 ): Promise<string> {
-  const response = await createClient(apiKey).messages.create({
-    ...(deep ? DEEP : FAST),
-    system: [
-      { type: "text", text: CLAUDE_CODE_IDENTITY },
-      { type: "text", text: `Today's date is ${today()}. ${SYSTEM_PROMPT}` },
-    ],
-    tools: [
+  const client = createClient(apiKey);
+  const prompt: Anthropic.MessageParam = {
+    role: "user",
+    content: buildUserPrompt(query),
+  };
+  const send = (messages: Anthropic.MessageParam[]) =>
+    client.messages.create(
       {
-        type: "web_search_20250305",
-        name: "web_search",
-        max_uses: MAX_SEARCHES,
+        ...(deep ? DEEP : FAST),
+        system: [
+          { type: "text", text: CLAUDE_CODE_IDENTITY },
+          { type: "text", text: `Today's date is ${today()}. ${SYSTEM_PROMPT}` },
+        ],
+        tools: [
+          {
+            type: "web_search_20250305",
+            name: "web_search",
+            max_uses: MAX_SEARCHES,
+          },
+        ],
+        messages,
       },
-    ],
-    messages: [{ role: "user", content: buildUserPrompt(query) }],
-  });
+      { signal },
+    );
 
-  const answer = extractAnswer(response.content);
-  const more = formatMoreResults(answer, extractSearchResults(response.content));
-  return [answer, more].filter(Boolean).join("\n\n") || "No results found.";
+  let response = await send([prompt]);
+  let content = response.content;
+  for (
+    let i = 0;
+    i < MAX_CONTINUATIONS && response.stop_reason === "pause_turn";
+    i++
+  ) {
+    // Paused content must go back unchanged; keep every round so no URLs are lost.
+    response = await send([prompt, { role: "assistant", content }]);
+    content = [...content, ...response.content];
+  }
+
+  const errors = extractSearchErrors(content);
+  if (errors.length && !hasSuccessfulSearch(content)) {
+    throw new Error(errors.join(", "));
+  }
+
+  const answer = extractAnswer(content);
+  const more = formatMoreResults(answer, extractSearchResults(content));
+  const notes = formatNotes(errors, response.stop_reason);
+  return [answer, more, notes].filter(Boolean).join("\n\n") || "No results found.";
 }

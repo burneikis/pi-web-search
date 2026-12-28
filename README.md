@@ -17,6 +17,7 @@ Registers a `web_search` tool the LLM can call to look up current information: d
 - a short direct answer (when the results give one)
 - a ranked list of source URLs, primary sources first, each with a one-line description
 - a "More results" list with the other URLs the search returned
+- a short note if some searches failed or the answer was cut off
 
 The output is built for an agent that fetches the best URLs with curl to read them in full.
 
